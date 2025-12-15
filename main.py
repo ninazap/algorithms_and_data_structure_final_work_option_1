@@ -5,21 +5,18 @@ DIST = 'dist'
 TIME = 'time'
 COST = 'cost'
 
-CRITERIA_MAP = {
-    'Д': DIST,
-    'В': TIME,
-    'С': COST
-}
-
-OUTPUT_LABELS = {
-    DIST: 'ДЛИНА',
-    TIME: 'ВРЕМЯ',
-    COST: 'СТОИМОСТЬ'
-}
+CRITERIA_MAP = {'Д': DIST, 'В': TIME, 'С': COST}
+OUTPUT_LABELS = {DIST: 'ДЛИНА', TIME: 'ВРЕМЯ', COST: 'СТОИМОСТЬ'}
 
 def parse_input(filename):
+    """
+    Парсит файл формата [CITIES], [ROADS], [REQUESTS].
+    Возвращает структуру графа roads и список запросов.
+    """
     cities = {}
     cities_rev = {}
+    # Структура графа:
+    # {id_города: {id_соседа: {DIST: int, TIME: int, COST: int}}}
     roads = {}
     requests = []
     
@@ -30,8 +27,7 @@ def parse_input(filename):
         
     for line in lines:
         line = line.strip()
-        if not line:
-            continue
+        if not line: continue
             
         if line.startswith('[') and line.endswith(']'):
             current_section = line
@@ -45,6 +41,7 @@ def parse_input(filename):
             cities_rev[name] = cid
             
         elif current_section == '[ROADS]':
+            # Формат: ID1-ID2: dist, time, cost
             parts_main = line.split(':')
             route_part = parts_main[0].strip()
             data_part = parts_main[1].strip()
@@ -54,12 +51,11 @@ def parse_input(filename):
             id2 = int(route_part[dash_index+1:].strip())
             
             params = [int(x.strip()) for x in data_part.split(',')]
-            d, t, c = params[0], params[1], params[2]
             
             if id1 not in roads: roads[id1] = {}
             if id2 not in roads: roads[id2] = {}
             
-            edge_data = {DIST: d, TIME: t, COST: c}
+            edge_data = {DIST: params[0], TIME: params[1], COST: params[2]}
             roads[id1][id2] = edge_data
             roads[id2][id1] = edge_data
             
@@ -69,7 +65,6 @@ def parse_input(filename):
             priorities_str = parts[1].strip()
             
             city_from, city_to = [x.strip() for x in route_str.split('->')]
-            
             p_clean = priorities_str.replace('(', '').replace(')', '')
             priorities = [x.strip() for x in p_clean.split(',')]
             
@@ -83,6 +78,7 @@ def parse_input(filename):
     return cities, cities_rev, roads, requests
 
 def get_path_stats(path, roads):
+    """Суммирует веса ребер (dist, time, cost) для заданного пути."""
     total_d, total_t, total_c = 0, 0, 0
     if not path or len(path) < 2:
         return 0, 0, 0
@@ -97,12 +93,14 @@ def get_path_stats(path, roads):
     return {DIST: total_d, TIME: total_t, COST: total_c}
 
 def dijkstra(start_id, end_id, roads, criterion):
+    """
+    Алгоритм Дейкстры.
+    Ищет кратчайший путь от start_id до end_id, минимизируя параметр criterion.
+    """
+    # Очередь с приоритетом (min-heap): (накопленный_вес, текущий_узел)
     queue = [(0, start_id)]
-    
     min_values = {start_id: 0}
-    
-    predecessors = {start_id: None}
-    
+    predecessors = {start_id: None} # Для восстановления пути
     visited = set()
 
     while queue:
@@ -120,6 +118,7 @@ def dijkstra(start_id, end_id, roads, criterion):
                 weight = params[criterion]
                 new_val = current_val + weight
                 
+                # Релаксация: если найден путь короче, обновляем значение и добавляем в очередь
                 if neighbor not in min_values or new_val < min_values[neighbor]:
                     min_values[neighbor] = new_val
                     predecessors[neighbor] = current_node
@@ -160,9 +159,10 @@ def solve():
             u_id = cities_rev[u_name]
             v_id = cities_rev[v_name]
         except KeyError:
-            output_lines.append(f"Ошибка: Один из городов ({u_name}, {v_name}) не найден в списке городов.")
+            output_lines.append(f"Ошибка: Город не найден.")
             continue
 
+        # 1. Находим три независимых оптимальных пути
         path_d = dijkstra(u_id, v_id, roads, DIST)
         stats_d = get_path_stats(path_d, roads)
         
@@ -184,6 +184,8 @@ def solve():
             else:
                 output_lines.append(f"{label}: Маршрут не найден")
 
+        # 2. Выбор компромисса
+        # Сортируем три найденных кандидата на основе списка приоритетов пользователя.
         p_keys = [CRITERIA_MAP[p] for p in priorities_rus]
         
         def compromise_sorter(item):
@@ -193,11 +195,12 @@ def solve():
         valid_candidates = [c for c in candidates if c[1] is not None]
         
         if valid_candidates:
+            # Берем лучший вариант из существующих трех
             best_candidate = sorted(valid_candidates, key=compromise_sorter)[0]
-            
             output_lines.append(format_result_line("КОМПРОМИСС", best_candidate[1], cities, best_candidate[2]))
         else:
             output_lines.append("КОМПРОМИСС: Маршрут не найден")
+            
     output_lines.append("")
 
     with open('output.txt', 'w', encoding='utf-8') as f:
